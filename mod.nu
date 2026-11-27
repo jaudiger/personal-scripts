@@ -25,6 +25,8 @@ export const PERSONAL_REPOSITORIES = [
     {"host": "https://github.com/", "path": "jaudiger/electrical-panel-dimensioning"},
     {"host": "https://github.com/", "path": "jaudiger/gitops-deployments"},
     {"host": "https://github.com/", "path": "jaudiger/hello-winxp-zig"},
+    {"host": "https://github.com/", "path": "jaudiger/home-layout-designer-rs"},
+    {"host": "https://github.com/", "path": "jaudiger/investment-portfolio-tracker"},
     {"host": "https://github.com/", "path": "jaudiger/iowa-rs"},
     {"host": "https://github.com/", "path": "jaudiger/kube-zig"},
     {"host": "https://github.com/", "path": "jaudiger/nixpkgs"},
