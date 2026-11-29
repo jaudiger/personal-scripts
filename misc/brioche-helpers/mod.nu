@@ -1,3 +1,7 @@
+export type BriocheRecipe = record<url: string, type: string, build_deps: list<string>>
+export type BriocheRecipes = record<homebrew: oneof<BriocheRecipe, nothing>, nixpkgs: oneof<BriocheRecipe, nothing>, arch: oneof<BriocheRecipe, nothing>>
+export type BriochePackage = record<name: string, source: string, version: string, description: string, repository: string, recipes: BriocheRecipes>
+
 export const GITHUB_API = "https://api.github.com"
 export const USER_AGENT = "discover-packages/1.0"
 export const MAX_RETRIES = 3
@@ -142,7 +146,7 @@ export def detect-build-type [deps: string]: nothing -> string {
     }
 }
 
-export def make-package-json [name: string, source: string, version: string, description: string, repository: string, recipes: record]: nothing -> record {
+export def make-package-json [name: string, source: string, version: string, description: string, repository: string, recipes: record]: nothing -> BriochePackage {
     let homebrew = $recipes.homebrew? | default null
     let nixpkgs = $recipes.nixpkgs? | default null
     let arch = $recipes.arch? | default null

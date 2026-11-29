@@ -9,7 +9,7 @@ use mod.nu *
 const BRIOCHE_REPOSITORY = "brioche-dev/brioche-packages"
 const DEFAULT_DISCOVER_LIMIT = "30"
 
-use ./misc/brioche-helpers/mod.nu [set-quiet log die parse-limit parse-exclusions]
+use ./misc/brioche-helpers/mod.nu [BriochePackage set-quiet log die parse-limit parse-exclusions]
 use ./misc/brioche-helpers/homebrew.nu [fetch-homebrew]
 use ./misc/brioche-helpers/nixpkgs.nu [fetch-nixpkgs]
 use ./misc/brioche-helpers/arch.nu [fetch-arch]
@@ -31,7 +31,7 @@ def build-default-exclusions [enabled: bool]: nothing -> list<string> {
     $packages
 }
 
-def run-source [source: string, limit: int, exclusions: list<string>]: nothing -> list<record> {
+def run-source [source: string, limit: int, exclusions: list<string>]: nothing -> list<BriochePackage> {
     match $source {
         "homebrew" => (fetch-homebrew $limit $exclusions)
         "nixpkgs" => (fetch-nixpkgs $limit $exclusions)
@@ -40,7 +40,7 @@ def run-source [source: string, limit: int, exclusions: list<string>]: nothing -
     }
 }
 
-def merge-package-records [records: list<record>]: nothing -> record {
+def merge-package-records [records: list<BriochePackage>]: nothing -> BriochePackage {
     $records | reduce {|record|
         let merged = $in
         let new_recipes = $record.recipes
@@ -58,14 +58,14 @@ def merge-package-records [records: list<record>]: nothing -> record {
     }
 }
 
-def merge-packages [packages: list<record>]: nothing -> list<record> {
+def merge-packages [packages: list<BriochePackage>]: nothing -> list<BriochePackage> {
     $packages
     | group-by name
     | values
     | each {|records| merge-package-records $records }
 }
 
-def enrich-package-recipes [package: record]: nothing -> record {
+def enrich-package-recipes [package: BriochePackage]: nothing -> BriochePackage {
     let recipes = [homebrew nixpkgs arch]
         | where {|source|
             let recipe = $package.recipes | get $source

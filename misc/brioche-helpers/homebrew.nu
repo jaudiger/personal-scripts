@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 
-use ./mod.nu [GITHUB_API MAX_RETRIES github-get github-raw-get api-get github-api-error log die set-quiet parse-limit parse-exclusions is-excluded detect-build-type make-package-json]
+use ./mod.nu [BriochePackage GITHUB_API MAX_RETRIES github-get github-raw-get api-get github-api-error log die set-quiet parse-limit parse-exclusions is-excluded detect-build-type make-package-json]
 use ./repology.nu [repology-guess-repository]
 
 const BREW_API = "https://formulae.brew.sh/api"
@@ -32,7 +32,7 @@ export def detect-homebrew-build-type [content: string]: nothing -> string {
     }
 }
 
-export def fetch-homebrew [limit: int, exclusions: list<string>]: nothing -> list<record> {
+export def fetch-homebrew [limit: int, exclusions: list<string>]: nothing -> list<BriochePackage> {
     log "Fetching Homebrew commits..."
     let commits_url = $"($GITHUB_API)/repos/Homebrew/homebrew-core/commits?per_page=($limit)"
     mut commits = []

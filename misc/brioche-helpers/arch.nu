@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 
-use ./mod.nu [api-get api-get-raw log die set-quiet parse-limit parse-exclusions is-excluded detect-build-type make-package-json]
+use ./mod.nu [BriochePackage api-get api-get-raw log die set-quiet parse-limit parse-exclusions is-excluded detect-build-type make-package-json]
 use ./repology.nu [repology-guess-repository]
 
 const ARCH_RSS_FEED = "https://archlinux.org/feeds/packages/"
@@ -61,7 +61,7 @@ def parse-rss-feed [rss_content: string]: nothing -> list<record> {
     } | where {|entry| $entry != null }
 }
 
-export def fetch-arch [limit: int, exclusions: list<string>]: nothing -> list<record> {
+export def fetch-arch [limit: int, exclusions: list<string>]: nothing -> list<BriochePackage> {
     log "Fetching Arch Linux RSS feed..."
     let rss_content = try { api-get-raw $ARCH_RSS_FEED } catch {|error|
         let message = $error.msg? | default ($error.rendered? | default "unknown error")

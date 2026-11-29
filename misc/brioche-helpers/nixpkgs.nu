@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 
-use ./mod.nu [GITHUB_API MAX_RETRIES github-get github-raw-get github-api-error log die set-quiet parse-limit parse-exclusions is-excluded make-package-json]
+use ./mod.nu [BriochePackage GITHUB_API MAX_RETRIES github-get github-raw-get github-api-error log die set-quiet parse-limit parse-exclusions is-excluded make-package-json]
 use ./repology.nu [fetch-repology-metadata]
 
 const DEFAULT_LIMIT = "30"
@@ -82,7 +82,7 @@ def fetch-nix-file [name: string]: nothing -> any {
     if $file == null { null } else { $file.content }
 }
 
-export def fetch-nixpkgs [limit: int, exclusions: list<string>]: nothing -> list<record> {
+export def fetch-nixpkgs [limit: int, exclusions: list<string>]: nothing -> list<BriochePackage> {
     log "Fetching Nixpkgs commits..."
     let commits_url = $"($GITHUB_API)/repos/NixOS/nixpkgs/commits?per_page=($limit)&sha=master"
     mut commits = []
