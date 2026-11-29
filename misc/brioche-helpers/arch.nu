@@ -8,14 +8,18 @@ const ARCH_API = "https://archlinux.org/packages/search/json"
 const ARCH_PACKAGE = "https://archlinux.org/packages"
 const DEFAULT_LIMIT = "30"
 
-def xml-text [node: record]: nothing -> string {
+type ArchXmlTextNode = record<tag: nothing, attributes: nothing, content: string>
+type ArchXmlNode = record<tag: string, attributes: oneof<record<>, nothing>, content: oneof<table<ArchXmlTextNode>, list<ArchXmlTextNode>>>
+type ArchRssEntry = record<name: string, version: string, arch: string, description: string, repo: string>
+
+def xml-text [node: ArchXmlNode]: nothing -> string {
     $node.content
     | where {|entry| $entry.tag == null }
     | get content
     | str join ""
 }
 
-def parse-rss-feed [rss_content: string]: nothing -> list<record> {
+def parse-rss-feed [rss_content: string]: nothing -> list<ArchRssEntry> {
     let document = try { $rss_content | from xml } catch { return [] }
     let channel = $document.content | where tag == "channel" | first
     if $channel == null { return [] }
@@ -127,7 +131,7 @@ export def fetch-arch [limit: int, exclusions: list<string>]: nothing -> list<Br
                     build_deps: $build_deps
                 }
             }
-            make-package-json $name "arch" $entry.version $entry.description $url {arch: $recipe}
+            make-package-json $name "arch" $entry.version $entry.description $url {homebrew: null, nixpkgs: null, arch: $recipe}
         }
         | compact
         | take $limit

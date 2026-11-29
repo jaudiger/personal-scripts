@@ -130,7 +130,7 @@ export def fetch-homebrew [limit: int, exclusions: list<string>]: nothing -> lis
                     type: $build_type
                     build_deps: $build_deps
                 }
-                make-package-json $name "homebrew" $version $description $repository {homebrew: $recipe}
+                make-package-json $name "homebrew" $version $description $repository {homebrew: $recipe, nixpkgs: null, arch: null}
             }
         }
         | compact

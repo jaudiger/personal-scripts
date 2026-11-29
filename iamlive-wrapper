@@ -10,7 +10,7 @@ const IAMLIVE_BIND_ADDR = $"127.0.0.1:($IAMLIVE_PROXY_PORT)"
 const IAMLIVE_CA_KEY = $"($IAMLIVE_HOME)/ca.key"
 const IAMLIVE_CA_PEM = $"($IAMLIVE_HOME)/ca.pem"
 
-def --env iamlive-setup [] {
+def --env iamlive-setup []: nothing -> nothing {
     load-env {
         HTTP_PROXY: $"http://($IAMLIVE_BIND_ADDR)"
         HTTPS_PROXY: $"http://($IAMLIVE_BIND_ADDR)"
@@ -18,7 +18,7 @@ def --env iamlive-setup [] {
     }
 }
 
-def --env iamlive-unset [] {
+def --env iamlive-unset []: nothing -> nothing {
     hide-env HTTP_PROXY
     hide-env HTTPS_PROXY
     hide-env AWS_CA_BUNDLE
@@ -30,7 +30,7 @@ def "main listen" []: nothing -> nothing {
 }
 
 # Generate a policy from a Terraform command
-def "main terraform" [...args: any]: nothing -> nothing {
+def "main terraform" [...args: external_arg]: nothing -> nothing {
     iamlive-setup
     ^terraform ...$args
     iamlive-unset

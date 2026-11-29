@@ -15,6 +15,27 @@ use ./misc/brioche-helpers/nixpkgs.nu [fetch-nixpkgs]
 use ./misc/brioche-helpers/arch.nu [fetch-arch]
 use ./misc/brioche-helpers/build-type-lookup.nu [fetch-homebrew-info fetch-nixpkgs-info fetch-arch-info]
 
+type GithubLabels = oneof<table<record<name: string>>, list<record<name: string>>, nothing>
+type LiveUpdatePullRequestData = record<number: int, title: string, body: oneof<string, nothing>, author: record<login: string>, state: string, isDraft: bool, url: string, headRefName: string, baseRefName: string, headRefOid: oneof<string, nothing>, baseRefOid: oneof<string, nothing>, reviewDecision: oneof<string, nothing>, mergeStateStatus: oneof<string, nothing>, mergeable: oneof<string, nothing>, statusCheckRollup: GithubCheckRows, updatedAt: string, labels: GithubLabels>
+type LiveUpdatePullRequest = record<number: int, title: string, body: oneof<string, nothing>, author: record<login: string>, state: string, isDraft: bool, url: string, headRefName: string, baseRefName: string, headRefOid: oneof<string, nothing>, baseRefOid: oneof<string, nothing>, reviewDecision: oneof<string, nothing>, mergeStateStatus: oneof<string, nothing>, mergeable: oneof<string, nothing>, statusCheckRollup: GithubCheckRows, updatedAt: string, labels: GithubLabels, repository: string>
+type LiveUpdateSummary = record<number: int, title: string, updatedAt: string>
+type LiveUpdatePullRequestNumber = record<number: int>
+type LiveUpdateCheck = record<name: string, state: string, bucket: string, link: oneof<string, nothing>>
+type GithubJsonData = oneof<LiveUpdatePullRequestData, table<LiveUpdateSummary>, list<LiveUpdateSummary>, table<LiveUpdatePullRequestNumber>, list<LiveUpdatePullRequestNumber>, table<LiveUpdateCheck>, list<LiveUpdateCheck>, nothing>
+type GithubJsonResult = record<ok: bool, data: GithubJsonData, error: string>
+type LiveUpdateDiscovery = record<ok: bool, pull_requests: list<LiveUpdatePullRequest>, warnings: list<string>, metadata_errors: int>
+type LiveUpdateMetadata = record<identity: string, title: string, author: string, status: string, checks: string, review: string, branches: string, url: string>
+type LiveUpdateDiffValidation = record<ok: bool, recipe: string, error: string>
+type LiveUpdateDiff = record<ok: bool, diff: string, recipe: string, error: string>
+type LiveUpdateRefresh = record<ok: bool, pull_request: LiveUpdatePullRequest, diff: string, recipe: string, error: string>
+type LiveUpdateReviewResult = record<ok: bool, researcher: string, scout: string, directory: oneof<path, string>, error: string>
+type LiveUpdateReadyResult = record<ok: bool, error: string>
+type LiveUpdateMutationReadyResult = record<ok: bool, pull_request: LiveUpdatePullRequest, error: string>
+type LiveUpdateActionResult = record<ok: bool, message: string>
+type LiveUpdateAction = record<key: string, label: string>
+type LiveUpdatePrSelection = record<action: string, selected: oneof<LiveUpdatePullRequest, nothing>>
+type LiveUpdateActionSelection = record<action: string, selected: oneof<LiveUpdateAction, nothing>>
+
 def build-default-exclusions [enabled: bool]: nothing -> list<string> {
     if not $enabled { return [] }
     let packages_dir = ($GIT_FOLDER | path join "brioche-dev" "brioche-packages" "packages" | path expand)
@@ -91,7 +112,7 @@ def enrich-package-recipes [package: BriochePackage]: nothing -> BriochePackage 
 const LIVE_UPDATE_PR_FIELDS = "number,title,body,author,state,isDraft,url,headRefName,baseRefName,headRefOid,baseRefOid,reviewDecision,mergeStateStatus,mergeable,statusCheckRollup,updatedAt,labels"
 
 # Capture GitHub CLI output so failures stay outside the TUI.
-def capture-gh [args: list<string>, cwd: path]: nothing -> record {
+def capture-gh [args: list<string>, cwd: path]: nothing -> ExternalCommandResult {
     let result = try {
         do -i {
             cd $cwd
@@ -111,7 +132,7 @@ def capture-gh [args: list<string>, cwd: path]: nothing -> record {
     }
 }
 
-def command-error [result: record]: nothing -> string {
+def command-error [result: ExternalCommandResult]: nothing -> string {
     let detail = [$result.stderr? $result.stdout?] | where {|part| $part != null and not ($part | is-empty) } | str join "\n" | str trim
     if ($detail | str length) > 2000 {
         $detail | str substring 0..2000
@@ -120,7 +141,7 @@ def command-error [result: record]: nothing -> string {
     }
 }
 
-def run-gh-json [args: list<string>, cwd: path]: nothing -> record {
+def run-gh-json [args: list<string>, cwd: path]: nothing -> GithubJsonResult {
     let result = capture-gh $args $cwd
     if $result.exit_code != 0 {
         return {ok: false data: null error: ((command-error $result) | default $"gh exited with code ($result.exit_code)")}
@@ -136,11 +157,11 @@ def package-update-author [login: string]: nothing -> bool {
     $login in [package-update-bot[bot] package-update-bot app/package-update-bot]
 }
 
-def has-live-update-label [pull_request: record]: nothing -> bool {
+def has-live-update-label [pull_request: LiveUpdatePullRequest]: nothing -> bool {
     ($pull_request.labels? | default [] | any {|label| ($label.name? | default "") == "live update" })
 }
 
-def eligible-live-update [pull_request: record]: nothing -> bool {
+def eligible-live-update [pull_request: LiveUpdatePullRequest]: nothing -> bool {
     let author = $pull_request.author.login? | default ""
     let title = $pull_request.title? | default "" | str lowercase
     let is_open = ($pull_request.state? | default "" | str uppercase) == "OPEN"
@@ -151,7 +172,7 @@ def eligible-live-update [pull_request: record]: nothing -> bool {
     ($is_open and not $is_draft and $is_bot and $has_title and $has_label)
 }
 
-def live-update-pull-requests []: nothing -> record {
+def live-update-pull-requests []: nothing -> LiveUpdateDiscovery {
     let checkout = $GIT_FOLDER | path join $BRIOCHE_REPOSITORY
     let listed = run-gh-json [
         "pr" "list" "--repo" $BRIOCHE_REPOSITORY "--state" "open" "-L" "100"
@@ -200,7 +221,7 @@ def live-update-pull-requests []: nothing -> record {
     }
 }
 
-def live-update-check-summary [checks: list<record>]: nothing -> string {
+def live-update-check-summary [checks: GithubCheckRows]: nothing -> string {
     if ($checks | is-empty) {
         "no checks"
     } else {
@@ -217,7 +238,7 @@ def live-update-check-summary [checks: list<record>]: nothing -> string {
     }
 }
 
-def live-update-metadata [pull_request: record]: nothing -> record {
+def live-update-metadata [pull_request: LiveUpdatePullRequest]: nothing -> LiveUpdateMetadata {
     let merge_state = ($pull_request.mergeStateStatus? | default $pull_request.mergeable? | default "unknown" | str uppercase)
     let status = if $merge_state in [CLEAN MERGEABLE] {
         "ready to merge"
@@ -247,7 +268,7 @@ def live-update-metadata [pull_request: record]: nothing -> record {
     }
 }
 
-def live-update-diff-cache-file [pull_request: record]: nothing -> path {
+def live-update-diff-cache-file [pull_request: LiveUpdatePullRequest]: nothing -> path {
     let cache_dir = $nu.cache-dir | path join "brioche-wrapper" "live-update-diffs"
     let repository_key = $pull_request.repository | str replace --all "/" "_"
     $cache_dir | path join $"($repository_key)-($pull_request.number)-($pull_request.headRefOid)-($pull_request.baseRefOid).diff"
@@ -261,7 +282,7 @@ def safe-package-recipe [recipe: string]: nothing -> bool {
     }
 }
 
-def validate-live-update-diff [diff: string]: nothing -> record {
+def validate-live-update-diff [diff: string]: nothing -> LiveUpdateDiffValidation {
     let changed = $diff
         | lines
         | where {|line| $line | str starts-with "diff --git " }
@@ -298,7 +319,7 @@ def validate-live-update-diff [diff: string]: nothing -> record {
     {ok: true recipe: $recipe error: ""}
 }
 
-def fetch-live-update-diff [pull_request: record]: nothing -> record {
+def fetch-live-update-diff [pull_request: LiveUpdatePullRequest]: nothing -> LiveUpdateDiff {
     let result = capture-gh [
         "pr" "diff" ($pull_request.number | into string) "--repo" $pull_request.repository
     ] ($GIT_FOLDER | path join $pull_request.repository)
@@ -315,7 +336,7 @@ def fetch-live-update-diff [pull_request: record]: nothing -> record {
     {ok: true diff: $result.stdout recipe: $validation.recipe error: ""}
 }
 
-def live-update-raw-diff [pull_request: record]: nothing -> record {
+def live-update-raw-diff [pull_request: LiveUpdatePullRequest]: nothing -> LiveUpdateDiff {
     let cache_file = live-update-diff-cache-file $pull_request
     if ($cache_file | path exists) {
         let cached = try {
@@ -333,7 +354,7 @@ def live-update-raw-diff [pull_request: record]: nothing -> record {
     fetch-live-update-diff $pull_request
 }
 
-def live-update-diff-lines [pull_request: record]: nothing -> list<string> {
+def live-update-diff-lines [pull_request: LiveUpdatePullRequest]: nothing -> list<string> {
     let raw_diff = live-update-raw-diff $pull_request
     if not $raw_diff.ok {
         return $raw_diff.error | lines
@@ -350,7 +371,7 @@ def live-update-diff-lines [pull_request: record]: nothing -> list<string> {
     }
 }
 
-def live-update-pr-table [pull_requests: list<record>]: nothing -> record {
+def live-update-pr-table [pull_requests: list<LiveUpdatePullRequest>]: nothing -> LiveUpdatePrSelection {
     $pull_requests
     | tui label --titlebar "Brioche live-update pull requests"
     | tui split --sizes [34% 1fr] [
@@ -378,7 +399,7 @@ def live-update-pr-table [pull_requests: list<record>]: nothing -> record {
     | tui run
 }
 
-def choose-live-update-start [pull_request: record]: nothing -> record {
+def choose-live-update-start [pull_request: LiveUpdatePullRequest]: nothing -> LiveUpdateActionSelection {
     [
         {key: review label: "Run read-only Pi review"}
         {key: continue label: "Choose actions without Pi review"}
@@ -390,7 +411,7 @@ def choose-live-update-start [pull_request: record]: nothing -> record {
     | tui run --dialog --size [78 10]
 }
 
-def choose-live-update-action [pull_request: record]: nothing -> record {
+def choose-live-update-action [pull_request: LiveUpdatePullRequest]: nothing -> LiveUpdateActionSelection {
     [
         {key: merge label: "Assign, approve, and enable auto-merge"}
         {key: checkout label: "Check out locally at the reviewed revision"}
@@ -404,13 +425,13 @@ def choose-live-update-action [pull_request: record]: nothing -> record {
     | tui run --dialog --size [78 12]
 }
 
-def live-update-review-directory [pull_request: record]: nothing -> path {
+def live-update-review-directory [pull_request: LiveUpdatePullRequest]: nothing -> path {
     let cache_dir = $nu.cache-dir | path join "brioche-wrapper" "live-update-reviews"
     let repository_key = $pull_request.repository | str replace --all "/" "_"
     $cache_dir | path join $"($repository_key)-($pull_request.number)-($pull_request.headRefOid)-($pull_request.baseRefOid)"
 }
 
-def run-review-agent [task: string, cwd: path, tools: list<string>, extensions: list<path>]: nothing -> record {
+def run-review-agent [task: string, cwd: path, tools: list<string>, extensions: list<path>]: nothing -> ExternalCommandResult {
     let extension_args = $extensions | each {|extension| ["--extension" $extension] } | flatten
     let args = [
         "--print" "--no-session" "--no-extensions" "--no-context-files" "--no-skills"
@@ -435,7 +456,7 @@ def run-review-agent [task: string, cwd: path, tools: list<string>, extensions: 
     }
 }
 
-def run-live-update-pi-review [pull_request: record, raw_diff: record]: nothing -> record {
+def run-live-update-pi-review [pull_request: LiveUpdatePullRequest, raw_diff: LiveUpdateDiff]: nothing -> LiveUpdateReviewResult {
     let repository_checkout = $GIT_FOLDER | path join $BRIOCHE_REPOSITORY
     let extension_directory = $GIT_FOLDER | path join "jaudiger" "dotfiles" "config" "pi" "extensions"
     let sandbox_bash_extension = $extension_directory | path join "sandbox-bash"
@@ -512,7 +533,7 @@ def run-live-update-pi-review [pull_request: record, raw_diff: record]: nothing 
     {ok: true researcher: $researcher_report scout: $scout_report directory: $review_dir error: ""}
 }
 
-def live-update-refresh [pull_request: record, require_unreviewed: bool]: nothing -> record {
+def live-update-refresh [pull_request: LiveUpdatePullRequest, require_unreviewed: bool]: nothing -> LiveUpdateRefresh {
     let checkout = $GIT_FOLDER | path join $pull_request.repository
     if $require_unreviewed {
         let still_unreviewed = run-gh-json [
@@ -547,7 +568,7 @@ def live-update-refresh [pull_request: record, require_unreviewed: bool]: nothin
     {ok: true pull_request: $refreshed diff: $diff.diff recipe: $diff.recipe error: ""}
 }
 
-def live-update-checks-ready [pull_request: record]: nothing -> record {
+def live-update-checks-ready [pull_request: LiveUpdatePullRequest]: nothing -> LiveUpdateReadyResult {
     let result = run-gh-json [
         "pr" "checks" ($pull_request.number | into string) "--repo" $pull_request.repository "--json" "name,state,bucket,link"
     ] ($GIT_FOLDER | path join $pull_request.repository)
@@ -565,14 +586,14 @@ def live-update-checks-ready [pull_request: record]: nothing -> record {
     {ok: true error: ""}
 }
 
-def live-update-merge-state-ready [pull_request: record]: nothing -> bool {
+def live-update-merge-state-ready [pull_request: LiveUpdatePullRequest]: nothing -> bool {
     let mergeable = $pull_request.mergeable? | default "" | str uppercase
     let merge_state = $pull_request.mergeStateStatus? | default "" | str uppercase
     let review = $pull_request.reviewDecision? | default "" | str uppercase
     $mergeable == "MERGEABLE" and not ($merge_state == "BLOCKED" and $review != "REVIEW_REQUIRED")
 }
 
-def live-update-mutation-ready [pull_request: record, require_unreviewed: bool]: nothing -> record {
+def live-update-mutation-ready [pull_request: LiveUpdatePullRequest, require_unreviewed: bool]: nothing -> LiveUpdateMutationReadyResult {
     let refreshed = live-update-refresh $pull_request $require_unreviewed
     if not $refreshed.ok {
         return {ok: false pull_request: $refreshed.pull_request error: $refreshed.error}
@@ -587,7 +608,7 @@ def live-update-mutation-ready [pull_request: record, require_unreviewed: bool]:
     {ok: true pull_request: $refreshed.pull_request error: ""}
 }
 
-def live-update-merge [pull_request: record]: nothing -> record {
+def live-update-merge [pull_request: LiveUpdatePullRequest]: nothing -> LiveUpdateActionResult {
     let initial = live-update-mutation-ready $pull_request true
     if not $initial.ok {
         return {ok: false message: $initial.error}
@@ -627,7 +648,7 @@ def live-update-merge [pull_request: record]: nothing -> record {
     {ok: true message: ($merged.stdout | str trim | default "Approval submitted and auto-merge enabled.")}
 }
 
-def capture-git [args: list<string>, cwd: path]: nothing -> record {
+def capture-git [args: list<string>, cwd: path]: nothing -> ExternalCommandResult {
     try {
         do -i {
             cd $cwd
@@ -638,7 +659,7 @@ def capture-git [args: list<string>, cwd: path]: nothing -> record {
     }
 }
 
-def live-update-checkout [pull_request: record]: nothing -> record {
+def live-update-checkout [pull_request: LiveUpdatePullRequest]: nothing -> LiveUpdateActionResult {
     let checkout = $GIT_FOLDER | path join $pull_request.repository
     if not ($checkout | path exists) {
         return {ok: false message: $"Brioche packages checkout not found: ($checkout)"}

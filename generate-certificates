@@ -6,6 +6,8 @@
 
 use std
 
+type CertificateParameters = record<country: oneof<string, nothing>, dns: oneof<string, nothing>, ip: oneof<string, nothing>, locality: oneof<string, nothing>, common_name: oneof<string, nothing>, organization: oneof<string, nothing>, state: oneof<string, nothing>, organizational_unit: oneof<string, nothing>>
+
 def generate-root-certificate [
     ca_folder: string;
     ca_cnf_file: string;
@@ -14,7 +16,7 @@ def generate-root-certificate [
     ca_cert_pem_file: string;
     ca_cert_der_file: string;
     rsa_enabled: bool;
-    cert_parameters: record
+    cert_parameters: CertificateParameters
 ]: nothing -> nothing {
     # Setup
     mkdir --fail-if-exists $ca_folder
@@ -54,7 +56,7 @@ def generate-node-certificate [
     node_cert_der_file: string;
     node_cert_signing_request_file: string;
     rsa_enabled: bool;
-    cert_parameters: record
+    cert_parameters: CertificateParameters
 ]: nothing -> nothing {
     # Setup
     mkdir --fail-if-exists $node_folder

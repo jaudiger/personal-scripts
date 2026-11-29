@@ -11,7 +11,10 @@ const ARCH_API = "https://archlinux.org/packages/search/json"
 const ARCH_PACKAGE = "https://archlinux.org/packages"
 const BREW_API = "https://formulae.brew.sh/api"
 
-export def fetch-homebrew-info [name: string]: nothing -> record {
+type BuildRecipeInfo = record<url: oneof<string, nothing>, type: string, build_deps: list<string>>
+type BuildRecipeLookup = oneof<BuildRecipeInfo, record<>>
+
+export def fetch-homebrew-info [name: string]: nothing -> BuildRecipeLookup {
     let first_letter = $name | str substring 0..0
     let formula = try { github-raw-get $"($HOMEBREW_RAW)/($first_letter)/($name).rb" } catch { "" }
     if ($formula | is-empty) { return {} }
@@ -41,7 +44,7 @@ export def fetch-homebrew-info [name: string]: nothing -> record {
     }
 }
 
-export def fetch-arch-info [name: string]: nothing -> record {
+export def fetch-arch-info [name: string]: nothing -> BuildRecipeLookup {
     let response = try { api-get $"($ARCH_API)/?q=($name)&repo=Extra&repo=Core" } catch { return {} }
     let package = $response.results? | default [] | where pkgname == $name | first
     if $package == null { return {} }
@@ -61,7 +64,7 @@ export def fetch-arch-info [name: string]: nothing -> record {
     }
 }
 
-export def fetch-nixpkgs-info [name: string]: nothing -> record {
+export def fetch-nixpkgs-info [name: string]: nothing -> BuildRecipeLookup {
     let file = fetch-nix-file-info $name
     if $file == null { return {} }
     let content = $file.content

@@ -5,7 +5,12 @@ use ./mod.nu [github-get log]
 export const REPOLOGY_API = "https://repology.org/api/v1"
 export const REPOLOGY_USER_AGENT = "brioche-packages/1.0 (https://github.com/brioche-dev/brioche-packages)"
 
-def repology-fetch-project [project: string]: nothing -> any {
+type RepologyProject = record<repo: string, status: string, summary: oneof<string, nothing>, licenses: oneof<list<string>, nothing>, version: oneof<string, nothing>>
+type RepologyProjectData = oneof<table<RepologyProject>, list<RepologyProject>, nothing>
+type RepologyProjectMetadata = record<description: string, licenses: list<string>, version: string, repo: string>
+type RepologyMetadata = record<description: string, licenses: list<string>, version: string, repo: string, repository: string>
+
+def repology-fetch-project [project: string]: nothing -> RepologyProjectData {
     let url = $"($REPOLOGY_API)/project/($project)"
     let response = try {
         http get --headers {"User-Agent": $REPOLOGY_USER_AGENT} $url
@@ -21,7 +26,7 @@ def repology-fetch-project [project: string]: nothing -> any {
     $response
 }
 
-def repology-get-metadata [project: string, repo_filter: string = ""]: nothing -> record {
+def repology-get-metadata [project: string, repo_filter: string = ""]: nothing -> RepologyProjectMetadata {
     let project_data = repology-fetch-project $project
     if $project_data == null or ($project_data | is-empty) {
         return {description: "", licenses: [], version: "", repo: ""}
@@ -87,7 +92,7 @@ export def repology-guess-repository [project: string]: nothing -> string {
     }
 }
 
-export def fetch-repology-metadata [project: string, repo_filter: string = "", guess_repo: string = ""]: nothing -> record {
+export def fetch-repology-metadata [project: string, repo_filter: string = "", guess_repo: string = ""]: nothing -> RepologyMetadata {
     let metadata = repology-get-metadata $project $repo_filter
     let repository = if $guess_repo == "guess_repo" {
         repology-guess-repository $project
@@ -102,7 +107,7 @@ export def main [
     --repo: string = ""
     --guess-repo
     --field: string = ""
-]: nothing -> any {
+]: nothing -> string {
     if $package == null {
         print --stderr "A package name is required"
         exit 1

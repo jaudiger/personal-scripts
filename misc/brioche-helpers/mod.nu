@@ -1,6 +1,18 @@
 export type BriocheRecipe = record<url: string, type: string, build_deps: list<string>>
 export type BriocheRecipes = record<homebrew: oneof<BriocheRecipe, nothing>, nixpkgs: oneof<BriocheRecipe, nothing>, arch: oneof<BriocheRecipe, nothing>>
 export type BriochePackage = record<name: string, source: string, version: string, description: string, repository: string, recipes: BriocheRecipes>
+export type BriocheGithubCommit = record<commit: record<message: string>>
+export type BriocheGithubApiErrorResponse = record<message: string>
+export type BriocheGithubRepository = record<name: string, html_url: string>
+export type BriocheGithubRepositoryRows = oneof<table<BriocheGithubRepository>, list<BriocheGithubRepository>>
+export type BriocheGithubSearchResult = record<total_count: int, items: BriocheGithubRepositoryRows>
+export type BriocheGithubResponse = oneof<BriocheGithubApiErrorResponse, BriocheGithubSearchResult, table<BriocheGithubCommit>, list<BriocheGithubCommit>>
+export type BriocheGithubApiError = record<message: string, rate_limited: bool>
+export type BriocheHomebrewFormula = record<versions: record<stable: oneof<string, nothing>>, desc: oneof<string, nothing>, homepage: oneof<string, nothing>, build_dependencies: oneof<list<string>, nothing>, dependencies: oneof<list<string>, nothing>, urls: record<stable: record<url: oneof<string, nothing>>>>
+export type BriocheArchPackage = record<pkgname: oneof<string, nothing>, makedepends: oneof<list<string>, nothing>, repo: oneof<string, nothing>, arch: oneof<string, nothing>, url: oneof<string, nothing>>
+export type BriocheArchPackageRows = oneof<table<BriocheArchPackage>, list<BriocheArchPackage>>
+export type BriocheArchPackageSearch = record<results: BriocheArchPackageRows>
+export type BriocheApiResponse = oneof<BriocheHomebrewFormula, BriocheArchPackageSearch>
 
 export const GITHUB_API = "https://api.github.com"
 export const USER_AGENT = "discover-packages/1.0"
@@ -63,7 +75,7 @@ export def is-excluded [pkg: string, exclusions: list<string>]: nothing -> bool 
     }
 }
 
-export def github-get [url: string]: nothing -> any {
+export def github-get [url: string]: nothing -> BriocheGithubResponse {
     let endpoint = $url | str replace --regex '^https://api\\.github\\.com/' ''
     let result = ^gh api $endpoint | complete
     let response = try { $result.stdout | from json } catch {
@@ -100,7 +112,7 @@ export def github-raw-get [url: string]: nothing -> string {
     $result.stdout
 }
 
-export def api-get [url: string]: nothing -> any {
+export def api-get [url: string]: nothing -> BriocheApiResponse {
     http get --headers {"User-Agent": $USER_AGENT} $url
 }
 
@@ -108,7 +120,7 @@ export def api-get-raw [url: string]: nothing -> string {
     http get --raw --headers {"User-Agent": $USER_AGENT} $url
 }
 
-export def github-api-error [response: any]: nothing -> record {
+export def github-api-error [response: BriocheGithubResponse]: nothing -> BriocheGithubApiError {
     let message = if (($response | describe) == "record") {
         $response.message? | default ""
     } else {
@@ -146,7 +158,7 @@ export def detect-build-type [deps: string]: nothing -> string {
     }
 }
 
-export def make-package-json [name: string, source: string, version: string, description: string, repository: string, recipes: record]: nothing -> BriochePackage {
+export def make-package-json [name: string, source: string, version: string, description: string, repository: string, recipes: BriocheRecipes]: nothing -> BriochePackage {
     let homebrew = $recipes.homebrew? | default null
     let nixpkgs = $recipes.nixpkgs? | default null
     let arch = $recipes.arch? | default null

@@ -10,7 +10,10 @@ const DEFAULT_TARGET_BRANCH = "main"
 const DEFAULT_ASSIGNEE = "jaudiger"
 const DEFAULT_REVIEWER = ""
 
-def git_branch_info [branch_name: string]: nothing -> record {
+type GitBranchInfo = record<type: string, issue: int, name: string>
+type GitLabIssueInfo = record<title: string, web_url: string>
+
+def git_branch_info [branch_name: string]: nothing -> GitBranchInfo {
     const branch_regex = '^(?<type>.+)-i(?<issues>[0-9]+)-(?<name>.+)$'
 
     let result = ($branch_name | parse --regex $branch_regex)
@@ -26,7 +29,7 @@ def git_branch_info [branch_name: string]: nothing -> record {
     }
 }
 
-def gitlab_issue_info [project_issue: string, issue: int]: nothing -> record {
+def gitlab_issue_info [project_issue: string, issue: int]: nothing -> GitLabIssueInfo {
     let issue_path = if ($project_issue | is-not-empty) {
         $"($project_issue)/-/issues/($issue)"
     } else {

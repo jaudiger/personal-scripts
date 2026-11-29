@@ -7,6 +7,8 @@ const DEFAULT_LIMIT = "30"
 const NIXPKGS_RAW = "https://raw.githubusercontent.com/NixOS/nixpkgs/master"
 const NIXPKGS_BLOB = "https://github.com/NixOS/nixpkgs/blob/master"
 
+type NixFileInfo = record<path: string, content: string>
+
 export def detect-nixpkgs-build-type [content: string]: nothing -> string {
     if ($content | str contains "rustPlatform.buildRustPackage") {
         "Rust"
@@ -55,7 +57,7 @@ export def extract-nixpkgs-build-deps [content: string]: nothing -> list<string>
     | uniq
 }
 
-export def fetch-nix-file-info [name: string]: nothing -> any {
+export def fetch-nix-file-info [name: string]: nothing -> oneof<NixFileInfo, nothing> {
     let first_two = $name | str substring 0..1
     let paths = [
         $"pkgs/by-name/($first_two)/($name)/package.nix"
@@ -77,7 +79,7 @@ export def fetch-nix-file-info [name: string]: nothing -> any {
     }
 }
 
-def fetch-nix-file [name: string]: nothing -> any {
+def fetch-nix-file [name: string]: nothing -> oneof<string, nothing> {
     let file = fetch-nix-file-info $name
     if $file == null { null } else { $file.content }
 }
@@ -170,7 +172,7 @@ export def fetch-nixpkgs [limit: int, exclusions: list<string>]: nothing -> list
                     let metadata = try { fetch-repology-metadata $name "nix" "guess_repo" } catch { {description: "", repository: ""} }
                     let description = $metadata.description? | default ""
                     let repository = $metadata.repository? | default ""
-                    make-package-json $name "nixpkgs" $version $description $repository {nixpkgs: $recipe}
+                    make-package-json $name "nixpkgs" $version $description $repository {homebrew: null, nixpkgs: $recipe, arch: null}
                 }
             }
         }

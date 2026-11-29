@@ -1,5 +1,11 @@
 # Global variables that are shared accross scripts
 
+export type ExternalCommandResult = record<exit_code: int, stdout: string, stderr: string>
+export type GithubCheckRun = record<conclusion: oneof<string, nothing>, status: string>
+export type GithubStatusContext = record<state: string>
+export type GithubCheckRow = oneof<GithubCheckRun, GithubStatusContext>
+export type GithubCheckRows = oneof<table<GithubCheckRow>, list<GithubCheckRow>, nothing>
+
 export const GIT_FOLDER = $"($nu.home-dir)/Development/git-repositories"
 
 export const PERSONAL_REPOSITORIES = [

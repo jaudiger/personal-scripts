@@ -8,6 +8,11 @@ use mod.nu *
 use std
 
 const GIT_DEFAULT_BRANCH = "main"
+
+type GitLabMergeRequest = oneof<record<web_url: string>, record<>>
+type BackupAheadBranch = record<branch: string, status: string>
+type BackupAheadBranches = oneof<table<BackupAheadBranch>, list<BackupAheadBranch>>
+type RepoBackupAnalysis = record<needs_backup: bool, needs_bundle: bool, has_commits: bool, no_remotes: bool, dirty: bool, dirty_files: list<string>, stashes: bool, stash_list: list<string>, local_only_branches: list<string>, ahead_branches: BackupAheadBranches>
 const GIT_OLD_DEFAULT_BRANCH = "master"
 
 # Build/cache folders based on global .gitignore patterns
@@ -137,7 +142,7 @@ def check-branch [repo: string; branch: string; up_to_date: bool; quiet: bool; d
     return false
 }
 
-def gitlab-get-pr [source_branch: string]: nothing -> record {
+def gitlab-get-pr [source_branch: string]: nothing -> GitLabMergeRequest {
     ^glab mr list --source-branch=$source_branch --output=json
         | from json
         | first
@@ -242,7 +247,7 @@ def git-cleanup [repo: string; quiet: bool; dry_run: bool]: nothing -> nothing {
 }
 
 # Analyze repository and return backup reasons
-def analyze-repo-backup [repo: string]: nothing -> record {
+def analyze-repo-backup [repo: string]: nothing -> RepoBackupAnalysis {
     # Handle edge case: no commits yet
     let has_commits = (^git -C $repo rev-parse HEAD err> (std null-device) | complete).exit_code == 0
 
@@ -294,7 +299,7 @@ def analyze-repo-backup [repo: string]: nothing -> record {
 }
 
 # Generate README.md content for backup
-def generate-backup-readme [repo: string, analysis: record, timestamp: string]: nothing -> string {
+def generate-backup-readme [repo: string, analysis: RepoBackupAnalysis, timestamp: string]: nothing -> string {
     mut content = $"# Backup of ($repo)\n\n"
     $content += $"**Original path:** `($repo)`\n"
     $content += $"**Backup timestamp:** ($timestamp)\n\n"
@@ -374,7 +379,7 @@ def generate-backup-readme [repo: string, analysis: record, timestamp: string]: 
 def backup-repo [
     repo: string
     temp_base: string
-    analysis: record
+    analysis: RepoBackupAnalysis
     quiet: bool
     dry_run: bool
 ]: nothing -> nothing {
@@ -732,7 +737,7 @@ def "main repository commit" [
     --emoji # Use emoji in the commit message
     --all(-a) # Automatically stage all modified, newly and deleted files
     --quiet # Do not print the result
-] {
+]: nothing -> nothing {
     const commit_type_emoticons = {
         "build": "🛠"
         "chore": "♻️"

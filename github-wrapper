@@ -6,7 +6,14 @@
 
 use mod.nu *
 
-def dependabot-pull-requests []: nothing -> list<record> {
+type DependabotPullRequest = record<number: int, title: string, body: oneof<string, nothing>, author: record<login: string>, state: string, isDraft: bool, url: string, headRefName: string, baseRefName: string, headRefOid: oneof<string, nothing>, baseRefOid: oneof<string, nothing>, reviewDecision: oneof<string, nothing>, mergeStateStatus: oneof<string, nothing>, mergeable: oneof<string, nothing>, statusCheckRollup: GithubCheckRows, updatedAt: string, repository: string>
+type DependabotMetadata = record<identity: string, title: string, author: string, status: string, checks: string, review: string, url: string>
+type DependabotDiff = record<diff: string, error: oneof<string, nothing>>
+type DependabotAction = record<key: string, label: string>
+type DependabotPullRequestSelection = record<action: string, selected: oneof<DependabotPullRequest, nothing>>
+type DependabotActionSelection = record<action: string, selected: oneof<DependabotAction, nothing>>
+
+def dependabot-pull-requests []: nothing -> list<DependabotPullRequest> {
     $PERSONAL_REPOSITORIES
     | where $it.host == "https://github.com/"
     | par-each {|repository|
@@ -20,7 +27,7 @@ def dependabot-pull-requests []: nothing -> list<record> {
     | sort-by updatedAt -r
 }
 
-def dependabot-pr-check-summary [checks: list<record>]: nothing -> string {
+def dependabot-pr-check-summary [checks: GithubCheckRows]: nothing -> string {
     if ($checks | is-empty) {
         "no checks"
     } else {
@@ -37,7 +44,7 @@ def dependabot-pr-check-summary [checks: list<record>]: nothing -> string {
     }
 }
 
-def dependabot-pr-metadata [pull_request: record]: nothing -> record {
+def dependabot-pr-metadata [pull_request: DependabotPullRequest]: nothing -> DependabotMetadata {
     let merge_state = ($pull_request.mergeStateStatus? | default $pull_request.mergeable? | str uppercase)
     let status = if $merge_state == "CLEAN" or $merge_state == "MERGEABLE" {
         "ready to merge"
@@ -67,13 +74,13 @@ def dependabot-pr-metadata [pull_request: record]: nothing -> record {
     }
 }
 
-def dependabot-pr-diff-cache-file [pull_request: record]: nothing -> path {
+def dependabot-pr-diff-cache-file [pull_request: DependabotPullRequest]: nothing -> path {
     let cache_dir = $nu.cache-dir | path join "github-wrapper" "dependabot-diffs"
     let repository_key = $pull_request.repository | str replace "/" "_"
     $cache_dir | path join $"($repository_key)-($pull_request.number)-($pull_request.headRefOid)-($pull_request.baseRefOid).diff"
 }
 
-def dependabot-pr-raw-diff [pull_request: record]: nothing -> record {
+def dependabot-pr-raw-diff [pull_request: DependabotPullRequest]: nothing -> DependabotDiff {
     let cache_file = dependabot-pr-diff-cache-file $pull_request
 
     if ($cache_file | path exists) {
@@ -94,7 +101,7 @@ def dependabot-pr-raw-diff [pull_request: record]: nothing -> record {
     }
 }
 
-def dependabot-pr-diff [pull_request: record]: nothing -> list<string> {
+def dependabot-pr-diff [pull_request: DependabotPullRequest]: nothing -> list<string> {
     let raw_diff = dependabot-pr-raw-diff $pull_request
 
     if $raw_diff.error != null {
@@ -109,7 +116,7 @@ def dependabot-pr-diff [pull_request: record]: nothing -> list<string> {
     }
 }
 
-def run-review-agent [task: string, cwd: path, tools: list<string>, extensions: list<path>]: nothing -> record {
+def run-review-agent [task: string, cwd: path, tools: list<string>, extensions: list<path>]: nothing -> ExternalCommandResult {
     let extension_args = $extensions | each {|extension| ["--extension" $extension] } | flatten
     let args = [
         "--print" "--no-session" "--no-extensions" "--no-context-files" "--no-skills"
@@ -125,7 +132,7 @@ def run-review-agent [task: string, cwd: path, tools: list<string>, extensions: 
     }
 }
 
-def dependabot-pr-review [pull_request: record]: nothing -> nothing {
+def dependabot-pr-review [pull_request: DependabotPullRequest]: nothing -> nothing {
     let raw_diff = dependabot-pr-raw-diff $pull_request
     if $raw_diff.error != null {
         print $raw_diff.error
@@ -223,7 +230,7 @@ def dependabot-pr-review [pull_request: record]: nothing -> nothing {
     print $"Review reports saved in ($review_dir)"
 }
 
-def pick-dependabot-pull-request [pull_requests: list<record>]: nothing -> record {
+def pick-dependabot-pull-request [pull_requests: list<DependabotPullRequest>]: nothing -> DependabotPullRequestSelection {
     $pull_requests
     | tui label --titlebar "Dependabot pull requests"
     | tui split --sizes [33% 1fr] [
@@ -250,7 +257,7 @@ def pick-dependabot-pull-request [pull_requests: list<record>]: nothing -> recor
     | tui run
 }
 
-def choose-dependabot-action [pull_request: record, include_review: bool]: nothing -> record {
+def choose-dependabot-action [pull_request: DependabotPullRequest, include_review: bool]: nothing -> DependabotActionSelection {
     let actions = if $include_review {
         [
             {key: review, label: "Review dependencies with agent"}
