@@ -43,17 +43,17 @@ def run-source [source: string, limit: int, exclusions: list<string>]: nothing -
 def merge-package-records [records: list<record>]: nothing -> record {
     $records | reduce {|record|
         let merged = $in
-        let recipes = $record.recipes
-            | transpose source recipe
-            | where {|entry| $entry.recipe != null and not ($entry.recipe | is-empty) }
-            | reduce --fold $merged.recipes {|entry, recipes|
-                let existing = $recipes | get $entry.source
-                if ($existing == null or ($existing | is-empty)) {
-                    $recipes | upsert $entry.source $entry.recipe
+        let new_recipes = $record.recipes
+            | record where {|source, recipe| $recipe != null and not ($recipe | is-empty) }
+            | record each {|source, recipe|
+                let existing = $merged.recipes | get $source
+                if $existing == null or ($existing | is-empty) {
+                    [$source $recipe]
                 } else {
-                    $recipes
+                    null
                 }
             }
+        let recipes = $merged.recipes | merge $new_recipes
         $merged | upsert recipes $recipes
     }
 }
